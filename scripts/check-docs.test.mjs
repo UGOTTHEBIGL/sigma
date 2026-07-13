@@ -33,6 +33,23 @@ test('extractDocsRefs ignores a non-root path segment', () => {
   assert.deepEqual(extractDocsRefs('packages/x/docs/y.md'), []);
 });
 
+test('extractDocsRefs ignores docs-lookalike directories glued to the front (#214)', () => {
+  assert.deepEqual(extractDocsRefs('see my-docs/foo.md and some.docs/bar.md'), []);
+});
+
+test('extractDocsRefs keeps refs behind the delimiters used across the repo', () => {
+  assert.deepEqual(extractDocsRefs('`docs/a.md` \'docs/b.md\' "docs/c.md" (docs/d.md)'), [
+    'docs/a.md',
+    'docs/b.md',
+    'docs/c.md',
+    'docs/d.md',
+  ]);
+});
+
+test('extractDocsRefs matches at the very start of the text', () => {
+  assert.deepEqual(extractDocsRefs('docs/etl.md is the pipeline doc'), ['docs/etl.md']);
+});
+
 test('extractDocsRefs does not false-match .markdown', () => {
   assert.deepEqual(extractDocsRefs('see docs/etl.markdown'), []);
 });

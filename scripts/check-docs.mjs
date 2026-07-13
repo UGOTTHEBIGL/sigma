@@ -9,6 +9,10 @@
 //      (docs/README.md), or — for ADRs — from docs/adr/README.md. Keeps the
 //      index honest so a new doc can't land unlinked.
 //
+// Scope (#214): this is a reference-*existence* check, not a full link checker —
+// a ref passes iff the file exists. `#anchor` fragments, external URLs and
+// relative links outside docs/ are not validated.
+//
 // The scanning/matching logic is pure (strings + path lists) and is exercised
 // adversarially by scripts/check-docs.test.mjs; main() wires it to the real repo
 // and exits non-zero on the first violation kind found.
@@ -33,6 +37,11 @@ const SCAN_ROOTS = [
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.turbo', '.wrangler']);
 const TEXT_EXT = /\.(md|ts|tsx|js|mjs|cjs|jsx|sql|json|yml|yaml)$/;
 const DOCS_REF = /\bdocs\/[A-Za-z0-9_./-]+\.md\b/g;
+// A ref we validate is repo-root-relative, so it must start a token: begin the text,
+// or follow whitespace or an opening delimiter. Anything glued to the front (`/`, `-`,
+// `.`, …) makes the match a segment of a longer path or URL — `a/docs/x.md`,
+// `my-docs/x.md` — which is not a repo-root ref.
+const REF_ANCHOR = /[\s`'"([<]/;
 // Inline `](path.md)`, with optional `#anchor` and optional `"title"`.
 const MD_LINK = /\]\(\s*([^)\s#]+\.md)(?:#[^)\s]*)?(?:\s+"[^"]*")?\s*\)/g;
 // Reference-style definition `[label]: path.md`.
@@ -56,14 +65,14 @@ export function isMain(importMetaUrl, argvPath) {
 }
 
 /**
- * Root-relative `docs/<path>.md` refs in a blob of text. Excludes any occurrence
- * that is a segment inside a URL or a longer path (immediately preceded by `/`):
- * a ref we validate is repo-root-relative, so it is never preceded by `/`.
+ * Root-relative `docs/<path>.md` refs in a blob of text. An occurrence only counts
+ * when anchored at a token start (see REF_ANCHOR): one glued to a preceding `/`,
+ * `-`, `.`, … is a segment of a longer path or URL, not a repo-root ref.
  */
 export function extractDocsRefs(text) {
   const refs = [];
   for (const m of text.matchAll(DOCS_REF)) {
-    if (m.index > 0 && text[m.index - 1] === '/') continue; // URL / non-root path segment
+    if (m.index > 0 && !REF_ANCHOR.test(text[m.index - 1])) continue; // longer path / URL segment
     refs.push(m[0]);
   }
   return refs;
